@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>不要上課做其他事 - 最終修正版</title>
+    <style>
+        /* --- 基礎設定 --- */
+        * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; box-sizing: border-box; }
+        body { 
+            font-family: 'Microsoft JhengHei', sans-serif; 
+            background-color: #222; margin: 0; overflow: hidden; 
+            touch-action: none; display: flex; justify-content: center; align-items: center; height: 100vh; 
+        }
+
+        /* --- 遊戲容器 --- */
+        #game-container {
+            width: 100%; height: 100%; max-width: 900px;
+            position: relative; overflow: hidden; display: none;
+            background-color: #f0e6d2;
+            background-size: cover;
+            background-position: center;
+        }
+
+        /* --- 地獄模式特效 --- */
+        #hell-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 0, 0, 0.3);
+            pointer-events: none; display: none; z-index: 2;
+        }
+        .fire-anim {
+            position: absolute; bottom: -20px; left: 0; width: 100%; height: 120px;
+            display: none; z-index: 3; opacity: 0.8; pointer-events: none;
+        }
+
+        /* --- 角色通用設定 --- */
+        .char-img { 
+            position: absolute; 
+            object-fit: contain; 
+            transition: transform 0.1s;
+            /* 移除可能造成誤會的陰影，改用簡單的濾鏡讓邊緣融合一點 */
+            filter: drop-shadow(0 0 2px rgba(0,0,0,0.2)); 
+        }
+
+        /* 老師區域 */
+        #teacher-container {
+            position: absolute; top: 22%; left: 50%; transform: translate(-50%, -20%);
+            width: 35vh; height: 45vh; z-index: 5;
+            display: flex; justify-content: center; align-items: flex-end;
+            pointer-events: none;
+        }
+        #teacher-img { width: 100%; height: 100%; object-fit: contain; opacity: 1 !important; }
+        
+        /* 講台 (稍微縮小一點，避免擋住太多) */
+        .simple-desk {
+            position: absolute; top: 55%; left: 50%; transform: translateX(-50%);
+            width: 280px; height: 100px;
+            background: #8d6e63;
+            border-top: 8px solid #5d4037;
+            border-radius: 5px;
+            z-index: 6;
+        }
+
+        /* 警告標示 */
+        .teacher-alert {
+            position: absolute; top: 0; left: 50%; transform: translateX(-50%);
+            font-size: 5rem; font-weight: 900; z-index: 10;
+            text-shadow: 2px 2px 0 #fff; display: none;
+        }
+
+        /* 主角 */
+        #player-wrapper {
+            position: absolute; bottom: 5%; left: 5%;
+            width: 40vh; height: 40vh; z-index: 10;
+            pointer-events: none;
+        }
+        #player-img {
+            width: 100%; height: 100%;
+            object-fit: contain; object-position: bottom left;
+        }
+        
+        /* 動作氣泡 */
+        .bubble-action {
+            position: absolute; top: 20px; left: 20px; width: 100%;
+            text-align: center; background: rgba(0,0,0,0.8); color: #ffcc00;
+            padding: 8px; border-radius: 10px; font-weight: bold; font-size: 1.2rem;
+            pointer-events: none;
+        }
+
+        /* 教官 (加大版) */
+        #instructor-img {
+            position: absolute; bottom: 0; right: -500px;
+            height: 90vh; /* 調整為 90vh，變得非常巨大 */
+            width: auto; z-index: 20;
+            pointer-events: none;
+        }
+
+        /* 同學 */
+        #classmate-wrapper {
+            position: absolute; bottom: 10%; right: 5%;
+            width: 35vh; height: 35vh; z-index: 9;
+            pointer-events: none;
+        }
+        #classmate-img { width: 100%; height: 100%; object-fit: contain; object-position: bottom right; }
+        
+        .bubble-warn {
+            position: absolute; top: 0; right: 0;
+            background: white; border: 3px solid black; padding: 10px;
+            border-radius: 15px; display: none; font-weight: bold; color: black; 
+            white-space: nowrap; z-index: 30; font-size: 1.3rem;
+        }
+
+        /* --- UI 介面 --- */
+        .ui-layer { position: absolute; top: 0; width: 100%; padding: 15px 20px; display: flex; justify-content: space-between; z-index: 50; pointer-events: none; }
+        .energy-bar-container {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            width: 80%; height: 30px; background: #222; border: 3px solid #fff; border-radius: 15px; overflow: hidden; pointer-events: none; z-index: 50;
+        }
+        #energy-bar { width: 0%; height: 100%; background: #ffcc00; transition: width 0.1s; }
+        .energy-text { position: absolute; width: 100%; text-align: center; color: #fff; font-weight: bold; line-height: 30px; bottom: 20px; z-index: 51; text-shadow: 1px 1px 0 #000; pointer-events: none;}
+
+        /* 選單與結算 */
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; z-index: 100; color: white; text-align: center;
+        }
+        button { 
+            padding: 15px 30px; font-size: 1.3rem; background: #ffcc00; color: #000;
+            border: 3px solid #fff; border-radius: 10px; margin: 12px; font-weight: 900; 
+            cursor: pointer; width: 300px;
+        }
+        button:active { transform: scale(0.95); }
+        .btn-hell { background: #d32f2f; color: white; border-color: #ffeb3b; }
+
+        .damage-flash { animation: flashRed 0.3s; }
+        @keyframes flashRed { 0% { box-shadow: inset 0 0 0 0 red; } 50% { box-shadow: inset 0 0 100px 80px red; } 100% { box-shadow: inset 0 0 0 0 red; } }
+
+    </style>
+</head>
+<body>
+
+    <div id="menu" class="overlay">
+        <h1 style="color:#ffcc00;">🎮 不要上課做其他事</h1>
+        <p style="color:#ddd; margin-bottom: 20px;">按住畫面偷玩，放開假裝看書！</p>
+        <button onclick="startGame('easy')">🙂 開始 (簡單)</button>
+        <button onclick="startGame('hard')">😮 開始 (困難)</button>
+        <button class="btn-hell" onclick="startGame('hell')">🔥 開始 (地獄)</button>
+    </div>
+
+    <div id="game-container">
+        
+        <div id="hell-overlay"></div>
+        <svg id="fire-anim" class="fire-anim" viewBox="0 0 100 20" preserveAspectRatio="none">
+             <path d="M0 20 L10 5 L20 20 L30 8 L40 20 L50 2 L60 20 L70 6 L80 20 L90 4 L100 20 Z" fill="#ff5722" />
+             <animate attributeName="opacity" values="0.6;0.9;0.6" dur="0.5s" repeatCount="indefinite" />
+             <animateTransform attributeName="transform" type="translate" from="0 0" to="-2 0" dur="0.1s" repeatCount="indefinite"/>
+        </svg>
+
+        <div id="teacher-container">
+            <div id="teacher-alert" class="teacher-alert">!</div>
+            <img id="teacher-img" src="" alt="老師">
+        </div>
+        <div class="simple-desk"></div>
+
+        <img id="instructor-img" src="" alt="教官">
+
+        <div id="classmate-wrapper">
+            <div id="classmate-bubble" class="bubble-warn">教官來了!</div>
+            <img id="classmate-img" src="" alt="同學">
+        </div>
+
+        <div id="player-wrapper">
+            <div id="action-bubble" class="bubble-action">假裝看書</div>
+            <img id="player-img" src="" alt="主角">
+        </div>
+
+        <div class="ui-layer">
+            <div style="font-size:1.8rem; color:red; font-weight:900; text-shadow: 2px 2px 0 #fff;">
+                <span id="lives">❤️❤️❤️</span>
+            </div>
+            <div style="font-size:1.8rem; color:black; font-weight:bold; background:rgba(255,255,255,0.9); padding:5px 15px; border-radius:10px; border:3px solid #333;">
+                ⏳ <span id="timer">60</span>s
+            </div>
+        </div>
+
+        <div class="energy-text">Q 能量</div>
+        <div class="energy-bar-container">
+            <div id="energy-bar"></div>
+        </div>
+    </div>
+
+    <div id="result-screen" class="overlay" style="display:none;">
+        <h1 id="result-title" style="font-size:3rem;"></h1>
+        <p id="result-desc" style="font-size:1.5rem; max-width:80%; margin: 20px 0;"></p>
+        <button onclick="location.reload()">重新整理</button>
+    </div>
+
+    <script>
+        // 設定檔名
+        const IMAGES = {
+            bg: "bg.jpg",
+            player_safe: "player_safe.png",
+            player_game: "player_game.png",
+            teacher_back: "trcher back.png",
+            teacher_face: "teacher_face.png",
+            instructor: "instructor.png",
+            classmate: "classmate.png"
+        };
+
+        // DOM
+        const el = (id) => document.getElementById(id);
+        const container = el('game-container');
+        const teacherImg = el('teacher-img');
+        const playerImg = el('player-img');
+
+        // 遊戲變數
+        let state = { playing: false, charging: false, energy: 0, lives: 3, time: 60 };
+        let timers = {};
+        let enemy = { teacher: 'back', instructor: 'gone' };
+
+        function startGame(level) {
+            state.playing = true;
+            state.level = level;
+            el('menu').style.display = 'none';
+            container.style.display = 'block';
+            
+            // 嘗試載入背景
+            container.style.backgroundImage = `url('${IMAGES.bg}')`;
+
+            // 初始圖片
+            teacherImg.src = IMAGES.teacher_back;
+            playerImg.src = IMAGES.player_safe;
+            el('classmate-img').src = IMAGES.classmate;
+            el('instructor-img').src = IMAGES.instructor;
+
+            // 難度設定
+            state.time = 90;
+            state.lives = 3; state.energy = 0;
+            el('lives').innerText = "❤️❤️❤️";
+            el('hell-overlay').style.display = 'none';
+            el('fire-anim').style.display = 'none';
+            container.style.filter = "none";
+
+            if(level === 'hard') {
+                state.time = 60;
+                container.style.filter = "hue-rotate(180deg) saturate(0.8)"; 
+            }
+            if(level === 'hell') {
+                state.time = 60;
+                el('hell-overlay').style.display = 'block'; 
+                el('fire-anim').style.display = 'block'; 
+            }
+            
+            el('timer').innerText = state.time;
+            el('energy-bar').style.width = "0%";
+
+            // 啟動迴圈
+            timers.loop = setInterval(gameLoop, 100);
+            timers.clock = setInterval(() => {
+                state.time--;
+                el('timer').innerText = state.time;
+                if(state.time <= 0) gameOver(false, "時間到！");
+            }, 1000);
+
+            scheduleTeacher();
+            if(level !== 'easy') scheduleInstructor();
+
+            // 綁定輸入
+            const startCharge = (e) => {
+                if(!state.playing) return;
+                if(e.type === 'touchstart') e.preventDefault();
+                state.charging = true;
+                playerImg.src = IMAGES.player_game;
+                el('action-bubble').innerText = "😈 偷玩中";
+                el('action-bubble').style.background = "#ffcc00";
+            };
+            const stopCharge = (e) => {
+                state.charging = false;
+                playerImg.src = IMAGES.player_safe;
+                el('action-bubble').innerText = "📖 看書";
+                el('action-bubble').style.background = "white";
+            };
+
+            ['mousedown', 'touchstart'].forEach(evt => document.addEventListener(evt, startCharge));
+            ['mouseup', 'mouseleave', 'touchend'].forEach(evt => document.addEventListener(evt, stopCharge));
+        }
+
+        function gameLoop() {
+            if(!state.playing) return;
+            if(state.charging) {
+                let speed = (state.level === 'hell') ? 0.9 : (state.level === 'hard' ? 0.6 : 0.7);
+                state.energy += speed;
+                if(state.energy >= 100) gameOver(true, "太神啦！你成功在課堂上破關了！");
+            }
+            el('energy-bar').style.width = Math.min(state.energy, 100) + '%';
+
+            if(enemy.teacher === 'look' && state.charging) {
+                takeDamage("老師發現了！");
+                state.charging = false;
+                playerImg.src = IMAGES.player_safe;
+                resetTeacher();
+            }
+            if(enemy.instructor === 'here' && state.charging) {
+                state.time -= 30;
+                if(state.time < 0) state.time = 0;
+                el('timer').innerText = state.time;
+                takeDamage("教官抓到！時間 -30", false); 
+            }
+        }
+
+        function takeDamage(msg, hurt=true) {
+            if(hurt) state.lives--;
+            let hearts = ""; for(let i=0; i<state.lives; i++) hearts += "❤️";
+            el('lives').innerText = hearts;
+            
+            showMsg(msg);
+            container.classList.add('damage-flash');
+            setTimeout(()=>container.classList.remove('damage-flash'), 500);
+            
+            if(state.lives <= 0) gameOver(false, "你被退學了...");
+        }
+
+        function scheduleTeacher() {
+            if(!state.playing) return;
+            let min = state.level === 'hell' ? 500 : 1200;
+            let range = state.level === 'hell' ? 800 : 1800;
+
+            timers.teacher = setTimeout(() => {
+                el('teacher-alert').style.display = 'block';
+                el('teacher-alert').style.color = 'orange';
+                
+                let warnTime = state.level === 'hell' ? 350 : 800;
+
+                setTimeout(() => {
+                    if(!state.playing) return;
+                    enemy.teacher = 'look';
+                    teacherImg.src = IMAGES.teacher_face;
+                    el('teacher-alert').innerText = "!!!";
+                    el('teacher-alert').style.color = 'red';
+                    
+                    setTimeout(resetTeacher, state.level === 'hell' ? 900 : 1500);
+                }, warnTime);
+            }, Math.random() * range + min);
+        }
+
+        function resetTeacher() {
+            enemy.teacher = 'back';
+            teacherImg.src = IMAGES.teacher_back;
+            el('teacher-alert').style.display = 'none';
+            el('teacher-alert').innerText = "!";
+            if(state.playing) scheduleTeacher();
+        }
+
+        function scheduleInstructor() {
+            if(!state.playing) return;
+            let freq = state.level === 'hell' ? 4000 : 6000;
+            timers.instructor = setTimeout(() => {
+                el('classmate-bubble').style.display = 'block';
+                setTimeout(() => {
+                    el('classmate-bubble').style.display = 'none';
+                    enemy.instructor = 'here';
+                    el('instructor-img').style.transition = "right 2.5s linear";
+                    el('instructor-img').style.right = "100%";
+                    setTimeout(() => {
+                        enemy.instructor = 'gone';
+                        el('instructor-img').style.transition = "none";
+                        el('instructor-img').style.right = "-600px"; // 確保完全移出畫面
+                        if(state.playing) scheduleInstructor();
+                    }, 3000);
+                }, 1500);
+            }, Math.random() * 5000 + freq);
+        }
+        
+        function showMsg(txt) {
+            const div = document.createElement('div');
+            div.innerText = txt;
+            div.style.cssText = "position:absolute; top:40%; left:50%; transform:translate(-50%,-50%); background:rgba(0,0,0,0.9); color:#fff; padding:15px 30px; font-size:1.8rem; font-weight:bold; border-radius:10px; z-index:99; border:2px solid red;";
+            container.appendChild(div);
+            setTimeout(() => div.remove(), 1200);
+        }
+
+        function gameOver(win, reason) {
+            state.playing = false;
+            clearInterval(timers.loop); clearInterval(timers.clock);
+            clearTimeout(timers.teacher); clearTimeout(timers.instructor);
+            el('result-screen').style.display = 'flex';
+            el('result-title').innerText = win ? "🎉 恭喜破關" : "💀 遊戲結束";
+            el('result-title').style.color = win ? "#44ff44" : "#ff4444";
+            el('result-desc').innerText = reason;
+        }
+    </script>
+</body>
+</html>
